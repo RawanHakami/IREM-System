@@ -7,6 +7,8 @@ CAMERA_HEIGHT = 720
 CAMERA_ID = 1
 LOCATION = "Main Road - Exit 1"
 
-# ---- AI (YOLO) ----
+# ---- AI / decision ----
 YOLO_MODEL = "yolo26n.pt"   # YOLO26 nano model
 DETECTION_CONF = 0.25       # YOLO confidence threshold (a box below this is ignored)
+CONGESTION_THRESHOLD = 5    # vehicles >= this number  => Congested
+STABLE_FRAMES = 3           # same result 3 times in a row before changing the status

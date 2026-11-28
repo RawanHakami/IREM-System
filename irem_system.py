@@ -1,4 +1,5 @@
-"""IREM_System class - the core: receives the camera images and analyzes them with YOLO."""
+"""IREM_System class - the core: receives the camera images, analyzes them with YOLO
+and decides the traffic status."""
 import config
 from camera_system import CameraSystem
 
@@ -9,9 +10,12 @@ class IREM_System:
     def __init__(self):
         self.camera = CameraSystem(config.CAMERA_ID, config.CAMERA_INDEX, config.LOCATION)
         self.model = None                          # YOLO is loaded the first time it is needed
+        self.congestionThreshold = config.CONGESTION_THRESHOLD
+        self.currentTrafficLevel = "Waiting"
         self.vehicleCount = 0
         self.image = None                          # last image with YOLO boxes
         self.lastError = None
+        self._lastLevel, self._sameCount = None, 0
 
     # ---------- FR2: receive the captured image from the camera ----------
     def receiveRequestedImage(self):
@@ -27,14 +31,24 @@ class IREM_System:
         self.image = result.plot()                 # draw boxes on the image
         return self.vehicleCount
 
-    # ---------- one analysis cycle: image -> YOLO ----------
+    # ---------- FR3: traffic status Congested / Not Congested ----------
+    def predictCongestion(self, vehicle_count):
+        level = "Congested" if vehicle_count >= self.congestionThreshold else "Not Congested"
+        # change the status only after the same result appears STABLE_FRAMES times in a row
+        self._sameCount = self._sameCount + 1 if level == self._lastLevel else 1
+        self._lastLevel = level
+        if self._sameCount >= config.STABLE_FRAMES:
+            self.currentTrafficLevel = level
+        return self.currentTrafficLevel
+
+    # ---------- one analysis cycle: image -> YOLO -> traffic status ----------
     def run(self):
         frame = self.receiveRequestedImage()
         if frame is None:
             self.lastError = "Camera is not connected."
             return False
         try:
-            self.analyzeTraffic(frame)
+            self.predictCongestion(self.analyzeTraffic(frame))
         except (FileNotFoundError, ConnectionError, ImportError) as e:
             # SPECIFIC: yolo26n.pt is missing / cannot be downloaded, or ultralytics is not installed
             self.lastError = f"AI model could not be loaded: {e}"

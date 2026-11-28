@@ -3,11 +3,12 @@
 | File | Description |
 |---|---|
 | `camera_system.py` | `CameraSystem` class: connects to the USB camera and captures images (FR1) |
-| `irem_system.py` | `IREM_System` class: receives the images and counts vehicles with YOLO26 (FR2) |
-| `config.py` | Settings: camera index, resolution, location, YOLO model |
+| `irem_system.py` | `IREM_System` class: receives the images, counts vehicles with YOLO26 (FR2) and decides the traffic status (FR3) |
+| `config.py` | Settings: camera, YOLO model, congestion threshold |
 | `yolo26n.pt` | YOLO26 nano model |
 | `run_camera.py` | Step 1 – opens the live camera |
 | `run_detection.py` | Step 2 – live camera with vehicle detection and count |
+| `run_congestion.py` | Step 3 – live camera with the traffic status |
 
 ## Install
 ```
@@ -24,5 +25,14 @@ python run_camera.py
 python run_detection.py
 ```
 YOLO draws a box on every vehicle (car, motorcycle, bus, truck) and shows the vehicle count.
+
+## Step 3 – Traffic status (FR3)
+```
+python run_congestion.py
+```
+**Congested** (red) when there are `CONGESTION_THRESHOLD` (5) vehicles or more, otherwise **Not Congested** (green).
+The status changes only after the same result appears `STABLE_FRAMES` (3) times in a row, so one wrong frame
+does not change it. **Waiting** (orange) is shown until the first stable result.
+
 Press **Q** to quit. If the wrong camera opens, change `CAMERA_INDEX` in `config.py`
 (0 = laptop webcam, 2 = Logitech Brio).
