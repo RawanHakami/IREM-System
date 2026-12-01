@@ -3,13 +3,15 @@
 | File | Description |
 |---|---|
 | `camera_system.py` | `CameraSystem` class: connects to the USB camera and captures images (FR1) |
-| `irem_system.py` | `IREM_System` class: receives the images, counts vehicles with YOLO26 (FR2) and decides the traffic status (FR3) and decides OPEN / CLOSE the exit (FR4) |
-| `config.py` | Settings: camera, YOLO model, congestion threshold |
+| `irem_system.py` | `IREM_System` class: receives the images, counts vehicles with YOLO26 (FR2), decides the traffic status (FR3), decides OPEN / CLOSE (FR4) and sends the command to the barrier (FR5) |
+| `barrier.py` | `Barrier` class: finds the Arduino and sends OPEN / CLOSE (FR5) |
+| `config.py` | Settings: camera, Arduino port, YOLO model, congestion threshold |
 | `yolo26n.pt` | YOLO26 nano model |
 | `run_camera.py` | Step 1 – opens the live camera |
 | `run_detection.py` | Step 2 – live camera with vehicle detection and count |
 | `run_congestion.py` | Step 3 – live camera with the traffic status |
 | `run_decision.py` | Step 4 – live camera with the decision OPEN / CLOSE |
+| `run_barrier.py` | Step 5 – the decision is sent to the barrier automatically |
 
 ## Install
 ```
@@ -49,6 +51,14 @@ python run_decision.py
 ```
 **Congested → CLOSE** the exit, **Not Congested → OPEN** the exit. The decision is made only when the
 status is stable (not while it shows Waiting).
+
+## Step 5 – Send the command to the barrier (FR5)
+```
+python run_barrier.py
+```
+The decision is sent to the Arduino over USB (9600 baud) as a text command: `OPEN` or `CLOSE`.
+A command is sent only when the barrier must change. If the Arduino is not connected, the camera keeps
+working and it retries every 10 s. Close the Arduino Serial Monitor first (only one program can use the port).
 
 Press **Q** to quit. If the wrong camera opens, change `CAMERA_INDEX` in `config.py`
 (0 = laptop webcam, 2 = Logitech Brio).

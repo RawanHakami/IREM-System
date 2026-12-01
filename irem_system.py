@@ -1,7 +1,9 @@
-"""IREM_System class - the core: receives the camera images, analyzes them with YOLO,
-decides the traffic status and whether to open or close the exit."""
+"""IREM_System class - the core: analyze images with YOLO, decide, control the barrier."""
+import time
+
 import config
 from camera_system import CameraSystem
+from barrier import Barrier
 
 VEHICLE_CLASSES = [2, 3, 5, 7]      # YOLO (COCO) ids: car, motorcycle, bus, truck
 
@@ -9,14 +11,18 @@ VEHICLE_CLASSES = [2, 3, 5, 7]      # YOLO (COCO) ids: car, motorcycle, bus, tru
 class IREM_System:
     def __init__(self):
         self.camera = CameraSystem(config.CAMERA_ID, config.CAMERA_INDEX, config.LOCATION)
+        self.barrier = Barrier(config.BARRIER_ID, config.SERIAL_PORT, config.BAUD_RATE)
         self.model = None                          # YOLO is loaded the first time it is needed
         self.congestionThreshold = config.CONGESTION_THRESHOLD
         self.currentTrafficLevel = "Waiting"
         self.vehicleCount = 0
         self.image = None                          # last image with YOLO boxes
+        self.mode = "AUTO"                         # AUTO = AI decides, MANUAL = officer decides
         self.lastDecision = None                   # OPEN / CLOSE
+        self.lastCommand = None                    # last command sent to the barrier + its answer
         self.lastError = None
         self._lastLevel, self._sameCount = None, 0
+        self._nextBarrierTry = 0
 
     # ---------- FR2: receive the captured image from the camera ----------
     def receiveRequestedImage(self):
@@ -57,12 +63,21 @@ class IREM_System:
         # Congested main road -> close the exit, otherwise keep it open
         return "CLOSE" if congestion_level == "Congested" else "OPEN"
 
-    # ---------- one analysis cycle: image -> YOLO -> traffic status -> decision ----------
+    # ---------- FR5: send the command to the barrier ----------
+    def sendCommand(self, command):
+        ok = self.barrier.closeBarrier() if command == "CLOSE" else self.barrier.openBarrier()
+        self.lastCommand = f"{command} - {self.barrier.lastConfirmation}"
+        return ok
+
+    # ---------- one monitoring cycle: image -> YOLO -> status -> decision -> barrier ----------
     def run(self):
         frame = self.receiveRequestedImage()
         if frame is None:
             self.lastError = "Camera is not connected."
             return False
+        if not self.barrier.isConnected() and time.time() >= self._nextBarrierTry:
+            self.barrier.connect()                 # retry the Arduino every 10 s
+            self._nextBarrierTry = time.time() + 10
         try:
             level = self.predictCongestion(self.analyzeTraffic(frame))
         except (FileNotFoundError, ConnectionError, ImportError) as e:
@@ -70,9 +85,15 @@ class IREM_System:
             self.lastError = f"AI model could not be loaded: {e}"
             return False
         self.lastError = None
-        if level != "Waiting":                     # decide only when the status is stable
-            self.lastDecision = self.makeDecision(level)
+        if level == "Waiting":
+            return True                            # result not stable yet
+        decision = self.lastDecision = self.makeDecision(level)
+        wanted = "CLOSED" if decision == "CLOSE" else "OPEN"
+        # only AUTO mode changes the barrier, and only if its state is different
+        if self.mode == "AUTO" and self.barrier.isConnected() and self.barrier.currentStatus != wanted:
+            self.sendCommand(decision)
         return True
 
     def stop(self):
         self.camera.release()
+        self.barrier.close()
