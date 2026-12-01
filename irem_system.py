@@ -33,6 +33,16 @@ class IREM_System:
 
     # ---------- FR3: traffic status Congested / Not Congested ----------
     def predictCongestion(self, vehicle_count):
+        """Decide the traffic status from the number of vehicles YOLO counted.
+
+        Input : vehicle_count - number of vehicles in the current image (from analyzeTraffic)
+        Output: "Waiting", "Congested" or "Not Congested"
+        Rule  : vehicle_count >= CONGESTION_THRESHOLD (5)  -> Congested, otherwise Not Congested.
+                The status changes only after the same result appears STABLE_FRAMES (3) times
+                in a row, so one wrong image from YOLO does not open or close the exit.
+        Example (threshold 5, stable 3): counts 7, 7, 7 -> Congested on the 3rd reading;
+                 counts 2, 2, 2, 7, 2, 7 -> stays Not Congested.
+        """
         level = "Congested" if vehicle_count >= self.congestionThreshold else "Not Congested"
         # change the status only after the same result appears STABLE_FRAMES times in a row
         self._sameCount = self._sameCount + 1 if level == self._lastLevel else 1

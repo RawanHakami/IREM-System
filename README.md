@@ -34,5 +34,13 @@ python run_congestion.py
 The status changes only after the same result appears `STABLE_FRAMES` (3) times in a row, so one wrong frame
 does not change it. **Waiting** (orange) is shown until the first stable result.
 
+| Vehicle counts (last readings) | Status | Why |
+|---|---|---|
+| 7, 7 | Waiting | not 3 equal results yet |
+| 7, 7, 7 | Congested | 3 readings ≥ 5 |
+| 2, 2, 2 | Not Congested | 3 readings < 5 |
+| 2, 2, 2, then 7 | Not Congested | one reading of 7 is not enough |
+| 5, 5, 5 | Congested | 5 is equal to the threshold |
+
 Press **Q** to quit. If the wrong camera opens, change `CAMERA_INDEX` in `config.py`
 (0 = laptop webcam, 2 = Logitech Brio).
