@@ -67,7 +67,7 @@ class Barrier:
             self.close()
         return False
 
-    # ---------- FR5 + FR6: send the command and wait for the confirmation ----------
+    # ---------- FR7: execute the open / close action (servo on the Arduino) ----------
     def openBarrier(self):
         return self.connect() and self.sendConfirmation("OPEN")
 
