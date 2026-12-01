@@ -1,5 +1,5 @@
-"""IREM_System class - the core: receives the camera images, analyzes them with YOLO
-and decides the traffic status."""
+"""IREM_System class - the core: receives the camera images, analyzes them with YOLO,
+decides the traffic status and whether to open or close the exit."""
 import config
 from camera_system import CameraSystem
 
@@ -14,6 +14,7 @@ class IREM_System:
         self.currentTrafficLevel = "Waiting"
         self.vehicleCount = 0
         self.image = None                          # last image with YOLO boxes
+        self.lastDecision = None                   # OPEN / CLOSE
         self.lastError = None
         self._lastLevel, self._sameCount = None, 0
 
@@ -51,19 +52,26 @@ class IREM_System:
             self.currentTrafficLevel = level
         return self.currentTrafficLevel
 
-    # ---------- one analysis cycle: image -> YOLO -> traffic status ----------
+    # ---------- FR4: automatic decision to open or close the exit ----------
+    def makeDecision(self, congestion_level):
+        # Congested main road -> close the exit, otherwise keep it open
+        return "CLOSE" if congestion_level == "Congested" else "OPEN"
+
+    # ---------- one analysis cycle: image -> YOLO -> traffic status -> decision ----------
     def run(self):
         frame = self.receiveRequestedImage()
         if frame is None:
             self.lastError = "Camera is not connected."
             return False
         try:
-            self.predictCongestion(self.analyzeTraffic(frame))
+            level = self.predictCongestion(self.analyzeTraffic(frame))
         except (FileNotFoundError, ConnectionError, ImportError) as e:
             # SPECIFIC: yolo26n.pt is missing / cannot be downloaded, or ultralytics is not installed
             self.lastError = f"AI model could not be loaded: {e}"
             return False
         self.lastError = None
+        if level != "Waiting":                     # decide only when the status is stable
+            self.lastDecision = self.makeDecision(level)
         return True
 
     def stop(self):
