@@ -27,7 +27,7 @@ class Barrier:
         return None
 
     def connect(self):
-        """Connect to the Arduino. Returns False if it is not connected."""
+        """Connect to the Arduino. Returns False if it is not connected (shown on the dashboard)."""
         if self.isConnected():
             return True
         port = self.findPort()
@@ -37,32 +37,42 @@ class Barrier:
         try:
             self.ser = serial.Serial(port, self.baudRate, timeout=1)
             time.sleep(2)                     # Arduino restarts when the port opens
-            self.lastConfirmation = f"Connected on {port}"
-            return True
+            if self.sendConfirmation("PING"):
+                return True
+            self.lastConfirmation = f"{port}: Arduino does not answer - upload barrier_controller.ino"
         except serial.SerialException as e:
             # SPECIFIC: the port is busy (Serial Monitor open) or the USB cable was removed.
+            # The system keeps running without the barrier; the dashboard shows the message.
             self.lastConfirmation = f"Cannot open {port}: {e} (close the Serial Monitor)"
         self.close()
         return False
 
-    # ---------- FR5: send the command (OPEN / CLOSE) to the Arduino over USB ----------
-    def sendCommand(self, command):
+    # ---------- FR6: receive the command from the IREM System ----------
+    def sendConfirmation(self, command):
+        """Send OPEN / CLOSE / PING and wait for the Arduino reply (OK:OPEN or OK:CLOSED)."""
         try:
+            self.ser.reset_input_buffer()
             self.ser.write(f"{command}\n".encode())
-            self.currentStatus = "CLOSED" if command == "CLOSE" else "OPEN"
-            self.lastConfirmation = f"{command} sent"
-            return True
+            end = time.time() + 3
+            while time.time() < end:
+                reply = self.ser.readline().decode(errors="ignore").strip()
+                if reply.startswith("OK:"):
+                    self.currentStatus = reply[3:]          # OPEN or CLOSED
+                    self.lastConfirmation = reply
+                    return True
+            self.lastConfirmation = "No confirmation from Arduino"
         except (serial.SerialException, OSError) as e:
             # SPECIFIC: the Arduino was unplugged while sending -> close the port, retry later
             self.lastConfirmation = f"Connection lost: {e}"
             self.close()
-            return False
+        return False
 
+    # ---------- FR5 + FR6: send the command and wait for the confirmation ----------
     def openBarrier(self):
-        return self.connect() and self.sendCommand("OPEN")
+        return self.connect() and self.sendConfirmation("OPEN")
 
     def closeBarrier(self):
-        return self.connect() and self.sendCommand("CLOSE")
+        return self.connect() and self.sendConfirmation("CLOSE")
 
     def close(self):
         if self.ser is not None:
