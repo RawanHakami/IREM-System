@@ -20,3 +20,6 @@ STABLE_FRAMES = 3           # same result 3 times in a row before changing the d
 
 # ---- Database (SQLite file, created automatically) ----
 DB_FILE = "irem.db"
+
+# ---- Login (created in the database on the first run) ----
+DEFAULT_OFFICER = ("officer", "irem-demo", "officer@irem.sa")

@@ -6,7 +6,7 @@
 | `irem_system.py` | `IREM_System` class: receives the images, counts vehicles with YOLO26 (FR2), decides the traffic status (FR3), decides OPEN / CLOSE (FR4), sends the command to the barrier (FR5) and stores the data (FR8) |
 | `barrier.py` | `Barrier` class: finds the Arduino, sends OPEN / CLOSE (FR5) and waits for the confirmation (FR6) |
 | `arduino/barrier_controller/barrier_controller.ino` | Arduino code: receives the command (FR6), moves the servo 90° = OPEN, 0° = CLOSED (FR7) and replies OK:OPEN / OK:CLOSED |
-| `database.py` | `Database` class: saves every reading and decision in SQLite and reads them back for reports (FR8) |
+| `database.py` | `Database` class: saves every reading and decision in SQLite and reads them back for reports (FR8), officer accounts with hashed passwords (FR9) |
 | `database/schema.sql` | SQLite tables (created automatically on the first run) |
 | `config.py` | Settings: camera, Arduino port, YOLO model, congestion threshold |
 | `yolo26n.pt` | YOLO26 nano model |
@@ -16,6 +16,7 @@
 | `run_decision.py` | Step 4 – live camera with the decision OPEN / CLOSE |
 | `run_barrier.py` | Step 5 – the decision is sent to the barrier automatically |
 | `run_report.py` | Step 8 – shows the stored data and saves it as CSV reports |
+| `run_login.py` | Step 9 – officer sign in and sign up |
 
 ## Install
 ```
@@ -84,6 +85,17 @@ After running `python run_barrier.py` for a while:
 python run_report.py
 ```
 It shows the latest readings and decisions and saves `reports/traffic_data.csv` and `reports/decisions.csv`.
+
+## Step 9 – Traffic officer login (FR9)
+```
+python run_login.py
+```
+Choose **Sign in** (default account `officer` / `irem-demo`) or **Create account**.
+- Passwords are never saved as plain text: they are hashed with PBKDF2-SHA256 and a random salt.
+- The password is hidden while typing.
+- Invalid input is refused: empty field, invalid email, password shorter than 6 characters,
+  passwords that do not match, or a user ID that already exists.
+- Every successful login is saved in the `Dashboard` table.
 
 Press **Q** to quit. If the wrong camera opens, change `CAMERA_INDEX` in `config.py`
 (0 = laptop webcam, 2 = Logitech Brio).

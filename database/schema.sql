@@ -32,3 +32,17 @@ CREATE TABLE IF NOT EXISTS IREMSystem (      -- FR8: every open/close decision
     confirmed      INTEGER,               -- 1 = Arduino confirmed
     timestamp      TEXT
 );
+
+CREATE TABLE IF NOT EXISTS TrafficOfficer (  -- FR9: login (hashed passwords)
+    officerID INTEGER PRIMARY KEY AUTOINCREMENT,
+    username  TEXT UNIQUE NOT NULL,
+    password  TEXT NOT NULL,
+    email     TEXT
+);
+
+CREATE TABLE IF NOT EXISTS Dashboard (       -- officer actions (login / open / close)
+    viewID    INTEGER PRIMARY KEY AUTOINCREMENT,
+    officerID INTEGER REFERENCES TrafficOfficer(officerID),
+    control   TEXT,
+    timestamp TEXT
+);

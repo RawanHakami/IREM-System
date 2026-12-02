@@ -1,8 +1,13 @@
 """Database class - saveData() / retrieveData() for the IREM System (SQLite)."""
 import os
+import hmac
+import re
+import hashlib
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
+
+import config
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -11,11 +16,33 @@ def now():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def hash_password(password, salt=None):
+    """Passwords are stored hashed, never as plain text (FR9 secure credentials)."""
+    salt = salt or os.urandom(16).hex()
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 100_000)
+    return f"{salt}${digest.hex()}"
+
+
+def validate_sign_up(username, email, password, confirm):
+    """Invalid input checks for a new account. Returns the error message, or None if the input is valid."""
+    if not username or not email or not password:
+        return "Please fill in all the fields."
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        return "Please enter a valid email."
+    if len(password) < 6:
+        return "The password must be at least 6 characters."
+    if password != confirm:
+        return "The passwords do not match."
+    return None
+
+
 class Database:
     def __init__(self, db_file):
         self.path = os.path.join(BASE_DIR, db_file)
         with open(os.path.join(BASE_DIR, "database", "schema.sql"), encoding="utf-8") as f:
             self.execute_script(f.read())
+        if not self.query("SELECT 1 FROM TrafficOfficer"):          # first run -> default officer
+            self.addOfficer(*config.DEFAULT_OFFICER)
 
     # ---------- helpers ----------
     @contextmanager
@@ -63,3 +90,26 @@ class Database:
         return self.query("""SELECT timestamp AS Time, analysisResult AS Traffic, decision AS Decision, source AS Source,
                                     CASE confirmed WHEN 1 THEN 'Yes' ELSE 'No' END AS Confirmed
                              FROM IREMSystem ORDER BY logID DESC LIMIT ?""", (limit,))
+
+    # ---------- FR9: officer login ----------
+    def checkLogin(self, username, password):
+        rows = self.query("SELECT * FROM TrafficOfficer WHERE username = ?", (username,))
+        if rows:
+            salt = rows[0]["password"].split("$")[0]
+            if hmac.compare_digest(hash_password(password, salt), rows[0]["password"]):
+                return rows[0]
+        return None
+
+    def addOfficer(self, username, password, email):
+        """Create a new officer account. Returns False if the user ID is already taken."""
+        try:
+            self.execute("INSERT INTO TrafficOfficer (username, password, email) VALUES (?, ?, ?)",
+                         (username, hash_password(password), email))
+            return True
+        except sqlite3.IntegrityError:
+            # SPECIFIC: username is UNIQUE in the table -> this user ID already exists
+            return False
+
+    def logAction(self, officer_id, control):
+        self.execute("INSERT INTO Dashboard (officerID, control, timestamp) VALUES (?, ?, ?)",
+                     (officer_id, control, now()))
