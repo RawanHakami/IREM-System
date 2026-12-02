@@ -17,6 +17,7 @@ YOLO_MODEL = "yolo26n.pt"   # YOLO26 nano model
 DETECTION_CONF = 0.25       # YOLO confidence threshold (a box below this is ignored)
 CONGESTION_THRESHOLD = 5    # vehicles >= this number  => Congested => close exit
 STABLE_FRAMES = 3           # same result 3 times in a row before changing the decision
+ANALYSIS_INTERVAL = 2       # seconds between each image analysis on the dashboard
 
 # ---- Database (SQLite file, created automatically) ----
 DB_FILE = "irem.db"

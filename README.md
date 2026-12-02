@@ -8,6 +8,10 @@
 | `arduino/barrier_controller/barrier_controller.ino` | Arduino code: receives the command (FR6), moves the servo 90° = OPEN, 0° = CLOSED (FR7) and replies OK:OPEN / OK:CLOSED |
 | `database.py` | `Database` class: saves every reading and decision in SQLite and reads them back for reports (FR8), officer accounts with hashed passwords (FR9) |
 | `database/schema.sql` | SQLite tables (created automatically on the first run) |
+| `app.py` | Officer dashboard (Streamlit): login, live camera, status cards, chart, alerts, reports (FR10) |
+| `dashboard.py` | `Dashboard` class: builds the dashboard cards, camera panel, reports table and alerts (FR10) |
+| `static/style.css`, `.streamlit/config.toml` | Dashboard look and colors |
+| `assets/irem_logo.png` | Logo on the login page |
 | `config.py` | Settings: camera, Arduino port, YOLO model, congestion threshold |
 | `yolo26n.pt` | YOLO26 nano model |
 | `run_camera.py` | Step 1 – opens the live camera |
@@ -96,6 +100,19 @@ Choose **Sign in** (default account `officer` / `irem-demo`) or **Create account
 - Invalid input is refused: empty field, invalid email, password shorter than 6 characters,
   passwords that do not match, or a user ID that already exists.
 - Every successful login is saved in the `Dashboard` table.
+
+## Step 10 – Officer dashboard: view and monitor the traffic (FR10)
+```
+python -m streamlit run app.py
+```
+The browser opens the dashboard. Sign in (`officer` / `irem-demo`) and turn on **Start monitoring**:
+- **Cards:** analyses today, Not Congested / Congested (% of total), barrier status, mode.
+- **Live camera** with the YOLO boxes, the vehicle count and the camera status (**Enlarge camera** = bigger).
+- **Barrier status** and the last command with the Arduino confirmation.
+- **Vehicle count chart** (last 20 readings) with the congestion threshold line.
+- **Reports & History:** the stored decisions, search box and **Download CSV**.
+- **Alerts** (bell and dashboard): camera not connected, Arduino not connected, congestion detected.
+The dashboard refreshes every `ANALYSIS_INTERVAL` (2) seconds.
 
 Press **Q** to quit. If the wrong camera opens, change `CAMERA_INDEX` in `config.py`
 (0 = laptop webcam, 2 = Logitech Brio).

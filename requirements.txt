@@ -1,3 +1,6 @@
 opencv-python
 ultralytics
 pyserial
+streamlit>=1.50
+pandas
+altair

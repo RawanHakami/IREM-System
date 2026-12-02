@@ -91,6 +91,20 @@ class Database:
                                     CASE confirmed WHEN 1 THEN 'Yes' ELSE 'No' END AS Confirmed
                              FROM IREMSystem ORDER BY logID DESC LIMIT ?""", (limit,))
 
+    # ---------- FR10: data for the dashboard ----------
+    def getReport(self, limit=5):
+        """Decisions with the vehicle count - for the Reports & History table."""
+        return self.query("""SELECT i.barrierID, t.vehicleCount, i.analysisResult, i.decision, i.source, i.timestamp
+                             FROM IREMSystem i LEFT JOIN TrafficData t ON t.dataID = i.dataID
+                             ORDER BY i.logID DESC LIMIT ?""", (limit,))
+
+    def getStats(self):
+        """Today's totals for the top cards."""
+        return self.query("""SELECT COUNT(*) AS total,
+                                    SUM(congestionLevel = 'Congested') AS congested,
+                                    SUM(congestionLevel = 'Not Congested') AS normal
+                             FROM TrafficData WHERE substr(timestamp, 1, 10) = ?""", (now()[:10],))[0]
+
     # ---------- FR9: officer login ----------
     def checkLogin(self, username, password):
         rows = self.query("SELECT * FROM TrafficOfficer WHERE username = ?", (username,))
