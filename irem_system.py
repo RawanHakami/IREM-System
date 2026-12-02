@@ -1,7 +1,9 @@
-"""IREM_System class - the core: analyze images with YOLO, decide, control the barrier."""
+"""IREM_System class - the core: analyze images with YOLO, decide, control the barrier, store the data."""
+import sqlite3
 import time
 
 import config
+from database import Database
 from camera_system import CameraSystem
 from barrier import Barrier
 
@@ -10,6 +12,7 @@ VEHICLE_CLASSES = [2, 3, 5, 7]      # YOLO (COCO) ids: car, motorcycle, bus, tru
 
 class IREM_System:
     def __init__(self):
+        self.db = Database(config.DB_FILE)
         self.camera = CameraSystem(config.CAMERA_ID, config.CAMERA_INDEX, config.LOCATION)
         self.barrier = Barrier(config.BARRIER_ID, config.SERIAL_PORT, config.BAUD_RATE)
         self.model = None                          # YOLO is loaded the first time it is needed
@@ -23,6 +26,7 @@ class IREM_System:
         self.lastError = None
         self._lastLevel, self._sameCount = None, 0
         self._nextBarrierTry = 0
+        self.lastDataID = None                     # last stored reading (linked to the decisions)
 
     # ---------- FR2: receive the captured image from the camera ----------
     def receiveRequestedImage(self):
@@ -64,10 +68,23 @@ class IREM_System:
         return "CLOSE" if congestion_level == "Congested" else "OPEN"
 
     # ---------- FR5: send the command to the barrier ----------
-    def sendCommand(self, command):
+    def sendCommand(self, command, source="AUTO", data_id=None):
+        data_id = data_id or self.lastDataID
         ok = self.barrier.closeBarrier() if command == "CLOSE" else self.barrier.openBarrier()
         self.lastCommand = f"{command} - {self.barrier.lastConfirmation}"
+        try:                                       # FR8: store every decision for the reports
+            if ok:
+                self.db.updateBarrier(self.barrier.barrierID, self.camera.location, self.barrier.currentStatus)
+            self.db.saveDecision(data_id, self.barrier.barrierID, self.currentTrafficLevel, command, source, ok)
+        except sqlite3.Error as e:
+            # SPECIFIC: database locked / damaged -> the barrier still moved, only the log is missing
+            self.lastError = f"Database error - decision not saved: {e}"
         return ok
+
+    # ---------- FR8: store the traffic data ----------
+    def storeData(self):
+        return self.db.saveData(self.camera.cameraID, self.vehicleCount, self.currentTrafficLevel,
+                                self.camera.location, self.camera.status)
 
     # ---------- one monitoring cycle: image -> YOLO -> status -> decision -> barrier ----------
     def run(self):
@@ -84,14 +101,21 @@ class IREM_System:
             # SPECIFIC: yolo26n.pt is missing / cannot be downloaded, or ultralytics is not installed
             self.lastError = f"AI model could not be loaded: {e}"
             return False
-        self.lastError = None
+        try:
+            data_id = self.lastDataID = self.storeData()
+        except sqlite3.Error as e:
+            # SPECIFIC: database problem -> keep monitoring and controlling, only saving fails
+            self.lastError = f"Database error - reading not saved: {e}"
+            data_id = None
+        else:
+            self.lastError = None
         if level == "Waiting":
             return True                            # result not stable yet
         decision = self.lastDecision = self.makeDecision(level)
         wanted = "CLOSED" if decision == "CLOSE" else "OPEN"
         # only AUTO mode changes the barrier, and only if its state is different
         if self.mode == "AUTO" and self.barrier.isConnected() and self.barrier.currentStatus != wanted:
-            self.sendCommand(decision)
+            self.sendCommand(decision, "AUTO", data_id)
         return True
 
     def stop(self):

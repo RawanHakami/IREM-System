@@ -3,9 +3,11 @@
 | File | Description |
 |---|---|
 | `camera_system.py` | `CameraSystem` class: connects to the USB camera and captures images (FR1) |
-| `irem_system.py` | `IREM_System` class: receives the images, counts vehicles with YOLO26 (FR2), decides the traffic status (FR3), decides OPEN / CLOSE (FR4) and sends the command to the barrier (FR5) |
+| `irem_system.py` | `IREM_System` class: receives the images, counts vehicles with YOLO26 (FR2), decides the traffic status (FR3), decides OPEN / CLOSE (FR4), sends the command to the barrier (FR5) and stores the data (FR8) |
 | `barrier.py` | `Barrier` class: finds the Arduino, sends OPEN / CLOSE (FR5) and waits for the confirmation (FR6) |
 | `arduino/barrier_controller/barrier_controller.ino` | Arduino code: receives the command (FR6), moves the servo 90° = OPEN, 0° = CLOSED (FR7) and replies OK:OPEN / OK:CLOSED |
+| `database.py` | `Database` class: saves every reading and decision in SQLite and reads them back for reports (FR8) |
+| `database/schema.sql` | SQLite tables (created automatically on the first run) |
 | `config.py` | Settings: camera, Arduino port, YOLO model, congestion threshold |
 | `yolo26n.pt` | YOLO26 nano model |
 | `run_camera.py` | Step 1 – opens the live camera |
@@ -13,6 +15,7 @@
 | `run_congestion.py` | Step 3 – live camera with the traffic status |
 | `run_decision.py` | Step 4 – live camera with the decision OPEN / CLOSE |
 | `run_barrier.py` | Step 5 – the decision is sent to the barrier automatically |
+| `run_report.py` | Step 8 – shows the stored data and saves it as CSV reports |
 
 ## Install
 ```
@@ -72,6 +75,15 @@ system knows the command really arrived.
 2. Upload `arduino/barrier_controller/barrier_controller.ino`, then close the Serial Monitor.
 3. Run `python run_barrier.py`: **OPEN** → servo 90°, **CLOSE** → servo 0°. The Arduino confirms only after
    the servo has moved (0.7 s).
+
+## Step 8 – Store traffic data for reports (FR8)
+Every analyzed image (time, location, vehicle count, status) and every OPEN / CLOSE decision (source AUTO or
+OFFICER, confirmed by the Arduino or not) is saved in the SQLite database `irem.db`, created automatically.
+After running `python run_barrier.py` for a while:
+```
+python run_report.py
+```
+It shows the latest readings and decisions and saves `reports/traffic_data.csv` and `reports/decisions.csv`.
 
 Press **Q** to quit. If the wrong camera opens, change `CAMERA_INDEX` in `config.py`
 (0 = laptop webcam, 2 = Logitech Brio).
