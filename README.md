@@ -8,7 +8,7 @@
 | `arduino/barrier_controller/barrier_controller.ino` | Arduino code: receives the command (FR6), moves the servo 90° = OPEN, 0° = CLOSED (FR7) and replies OK:OPEN / OK:CLOSED |
 | `database.py` | `Database` class: saves every reading and decision in SQLite and reads them back for reports (FR8), officer accounts with hashed passwords (FR9) |
 | `database/schema.sql` | SQLite tables (created automatically on the first run) |
-| `app.py` | Officer dashboard (Streamlit): login, live camera, status cards, chart, alerts, reports (FR10) |
+| `app.py` | Officer dashboard (Streamlit): login, live camera, status cards, chart, alerts, reports (FR10), manual open / close (FR11) |
 | `dashboard.py` | `Dashboard` class: builds the dashboard cards, camera panel, reports table and alerts (FR10) |
 | `static/style.css`, `.streamlit/config.toml` | Dashboard look and colors |
 | `assets/irem_logo.png` | Logo on the login page |
@@ -113,6 +113,14 @@ The browser opens the dashboard. Sign in (`officer` / `irem-demo`) and turn on *
 - **Reports & History:** the stored decisions, search box and **Download CSV**.
 - **Alerts** (bell and dashboard): camera not connected, Arduino not connected, congestion detected.
 The dashboard refreshes every `ANALYSIS_INTERVAL` (2) seconds.
+
+## Step 11 – Manual open / close from the dashboard (FR11)
+In the **Barrier control** card on the dashboard:
+- **Open exit** / **Close exit** send the command to the barrier immediately. The system switches to
+  **Manual** mode, so the AI stops changing the barrier.
+- Turn **Manual override** off to give the control back to the AI (Automatic mode).
+- Every manual command is saved with source **OFFICER** (Reports & History) and the officer's action is
+  logged in the `Dashboard` table. If the Arduino is not connected, an error message is shown.
 
 Press **Q** to quit. If the wrong camera opens, change `CAMERA_INDEX` in `config.py`
 (0 = laptop webcam, 2 = Logitech Brio).

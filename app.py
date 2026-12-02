@@ -1,4 +1,4 @@
-"""IREM System - officer dashboard (FR10):   python -m streamlit run app.py
+"""IREM System - officer dashboard (FR10, FR11):   python -m streamlit run app.py
 Then the dashboard opens in the browser (login: officer / irem-demo).
 Look & colors: static/style.css + .streamlit/config.toml
 """
@@ -28,7 +28,7 @@ def get_system():
 irem = get_system()
 dashboard = Dashboard()
 ss = st.session_state
-for key, value in {"officer": None, "monitoring": False,
+for key, value in {"officer": None, "monitoring": False, "manual": False,
                    "page": "Dashboard", "notice": None, "big_camera": False}.items():
     ss.setdefault(key, value)
 
@@ -127,6 +127,19 @@ def on_monitoring_change():
         irem.stop()
 
 
+# ---------------- FR11: officer opens / closes the barrier manually ----------------
+def manual_command(command):
+    ss.manual, irem.mode = True, "MANUAL"          # pause the AI decisions
+    ok = irem.sendCommand(command, source="OFFICER")
+    irem.db.logAction(ss.officer["officerID"], command)
+    ss.notice = (("success", f"Barrier {irem.barrier.currentStatus} - confirmed by Arduino") if ok else
+                 ("error", f"Barrier (Arduino) is not connected - {irem.barrier.lastConfirmation}"))
+
+
+def on_manual_change():
+    irem.mode = "MANUAL" if ss.manual else "AUTO"   # off = give control back to the AI
+
+
 # ---------------- FR10: alerts on the dashboard ----------------
 def current_alerts():
     return dashboard.showAlerts(irem.camera.status, irem.barrier.isConnected(), irem.barrier.lastConfirmation,
@@ -157,7 +170,7 @@ def dashboard_page():
 
     # top cards: total analyses today, not congested, congested, barrier status, mode
     st.html(dashboard.showStatusCards(irem.db.getStats(), barrier_status(), irem.barrier.barrierID,
-                                      "Automatic" if irem.mode == "AUTO" else "Manual"))
+                                      "Manual" if ss.manual else "Automatic"))
 
     if ss.big_camera:                              # enlarged camera: full width on top
         camera_card()
@@ -169,10 +182,16 @@ def dashboard_page():
         st.html(dashboard.showReportTable(irem.db.getReport(5)))
 
     with right:
-        # barrier status (the AI opens / closes it automatically)
+        # FR11: barrier control - the officer can open / close the exit manually
         with st.container(border=True, key="barrier-card"):
-            st.subheader("Barrier status")
+            st.subheader("Barrier control")
             st.html(dashboard.showBarrierStatus(irem.barrier.barrierID, barrier_status()))
+            st.caption("Manual commands switch the system to officer control.")
+            st.toggle("Manual override", key="manual", on_change=on_manual_change,
+                      help="Off = the AI opens/closes the exit automatically.")
+            open_col, close_col = st.columns(2)
+            open_col.button("Open exit", type="primary", width="stretch", on_click=manual_command, args=("OPEN",))
+            close_col.button("Close exit", width="stretch", on_click=manual_command, args=("CLOSE",))
             st.caption(f"Last command: {irem.lastCommand or '-'}")
 
         # vehicle count chart with the congestion threshold line
