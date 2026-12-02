@@ -90,5 +90,61 @@ class TestRealYoloAccuracy(unittest.TestCase):
         self.assertEqual(irem.db.getDecisions(10), [])      # no analysis -> no automatic decision
 
 
+# ---- Refaa: FR4: the whole system ----
+class TestRealSystem(unittest.TestCase):
+    """The whole system with everything real: camera -> YOLO -> decision -> Arduino servo -> database."""
+
+    def test_three_real_cycles(self):
+        """run x3 | real camera + YOLO + Arduino | readings stored, and the barrier matches the stable decision"""
+        irem = make_irem(self)
+        self.addCleanup(irem.stop)
+        if irem.receiveRequestedImage() is None:
+            self.skipTest("camera not connected")
+        if not irem.barrier.connect():
+            self.skipTest(f"Arduino not connected: {irem.barrier.lastConfirmation}")
+        self.addCleanup(irem.barrier.openBarrier)           # leave the exit open
+        for _ in range(config.STABLE_FRAMES):
+            self.assertTrue(irem.run(), irem.lastError)
+            time.sleep(config.ANALYSIS_INTERVAL)
+        self.assertEqual(irem.camera.status, "Connected")
+        self.assertEqual(len(irem.db.retrieveData(10)), config.STABLE_FRAMES)
+        wanted = "CLOSED" if irem.currentTrafficLevel == "Congested" else "OPEN"
+        self.assertIn(irem.currentTrafficLevel, ("Congested", "Not Congested"))
+        self.assertEqual(irem.barrier.currentStatus, wanted)
+
+    # ---- Refaa: FR11: the officer opens / closes the barrier manually ----
+    def test_officer_close_then_open(self):
+        """sendCommand CLOSE then OPEN, source OFFICER | real Arduino + servo | both confirmed, status follows,
+        2 rows saved with Source = OFFICER and Confirmed = Yes"""
+        irem = make_irem(self)
+        self.addCleanup(irem.stop)
+        if not irem.barrier.connect():
+            self.skipTest(f"Arduino not connected: {irem.barrier.lastConfirmation}")
+        self.addCleanup(irem.barrier.openBarrier)           # leave the exit open
+        self.assertTrue(irem.sendCommand("CLOSE", source="OFFICER"))
+        self.assertEqual(irem.barrier.currentStatus, "CLOSED")
+        self.assertTrue(irem.sendCommand("OPEN", source="OFFICER"))
+        self.assertEqual(irem.barrier.currentStatus, "OPEN")
+        saved = irem.db.getDecisions(10)
+        self.assertEqual([(d["Decision"], d["Source"], d["Confirmed"]) for d in reversed(saved)],
+                         [("CLOSE", "OFFICER", "Yes"), ("OPEN", "OFFICER", "Yes")])
+
+    def test_ai_does_not_move_the_barrier_in_manual_mode(self):
+        """run x3 in MANUAL mode | real camera + YOLO + Arduino | no AUTO decision saved and the barrier does not move"""
+        irem = make_irem(self)
+        self.addCleanup(irem.stop)
+        if irem.receiveRequestedImage() is None:
+            self.skipTest("camera not connected")
+        if not irem.barrier.connect():
+            self.skipTest(f"Arduino not connected: {irem.barrier.lastConfirmation}")
+        self.addCleanup(irem.barrier.openBarrier)           # leave the exit open
+        irem.mode = "MANUAL"                                # the officer has the control (Manual override switch on)
+        before = irem.barrier.currentStatus
+        for _ in range(config.STABLE_FRAMES):
+            self.assertTrue(irem.run(), irem.lastError)
+            time.sleep(config.ANALYSIS_INTERVAL)
+        self.assertEqual(irem.db.getDecisions(10), [])      # the AI sent nothing
+        self.assertEqual(irem.barrier.currentStatus, before)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
