@@ -22,6 +22,58 @@ os.chdir(ROOT)                                              # config.YOLO_MODEL 
 RESPONSE_BUDGET = 3.0                                       # seconds: command -> servo moved -> confirmation
 
 
+# ---- Abrar: FR5, FR6, FR7: real Arduino + servo ----
+class TestRealArduino(unittest.TestCase):
+    """Real Arduino Uno + servo through the real Barrier class."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.barrier = Barrier(config.BARRIER_ID, config.SERIAL_PORT, config.BAUD_RATE)
+        if not cls.barrier.connect():
+            raise unittest.SkipTest(f"Arduino not connected: {cls.barrier.lastConfirmation}")
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.barrier.isConnected():
+            cls.barrier.openBarrier()                       # leave the exit open
+            cls.barrier.close()
+
+    def test_ping(self):
+        """PING | real Arduino | answers OK:OPEN or OK:CLOSED"""
+        self.assertTrue(self.barrier.sendConfirmation("PING"))
+        self.assertIn(self.barrier.lastConfirmation, ("OK:OPEN", "OK:CLOSED"))
+
+    def test_close_then_open(self):
+        """closeBarrier / openBarrier | real servo | confirmed OK:CLOSED then OK:OPEN, status follows"""
+        self.assertTrue(self.barrier.closeBarrier())
+        self.assertEqual((self.barrier.lastConfirmation, self.barrier.currentStatus), ("OK:CLOSED", "CLOSED"))
+        self.assertTrue(self.barrier.openBarrier())
+        self.assertEqual((self.barrier.lastConfirmation, self.barrier.currentStatus), ("OK:OPEN", "OPEN"))
+
+    def test_ten_commands_all_confirmed_in_time(self):
+        """CLOSE / OPEN x5 | real servo | all 10 commands confirmed, each under the response budget"""
+        for command, status in (("CLOSE", "CLOSED"), ("OPEN", "OPEN")) * 5:
+            start = time.perf_counter()
+            self.assertTrue(self.barrier.sendConfirmation(command), command)
+            elapsed = time.perf_counter() - start
+            self.assertEqual(self.barrier.currentStatus, status)
+            self.assertLess(elapsed, RESPONSE_BUDGET, f"{command} took {elapsed:.2f} s")
+
+    def test_unknown_command_is_rejected(self):
+        """HELLO | real Arduino | answers ERROR:UNKNOWN_COMMAND and the barrier does not move"""
+        before = self.barrier.currentStatus
+        self.barrier.ser.reset_input_buffer()
+        self.barrier.ser.write(b"HELLO\n")
+        self.assertEqual(self.barrier.ser.readline().decode().strip(), "ERROR:UNKNOWN_COMMAND")
+        self.barrier.sendConfirmation("PING")
+        self.assertEqual(self.barrier.currentStatus, before)
+
+    def test_lowercase_command_is_accepted(self):
+        """'  open ' (lowercase, spaces) | real Arduino | accepted: the Arduino trims and upper-cases it, answers OK:OPEN"""
+        self.assertTrue(self.barrier.sendConfirmation("  open "))
+        self.assertEqual((self.barrier.lastConfirmation, self.barrier.currentStatus), ("OK:OPEN", "OPEN"))
+
+
 # ---- Rawan: FR1: real camera ----
 class TestRealCamera(unittest.TestCase):
     """Real USB camera through the real CameraSystem class (FR1)."""
@@ -145,6 +197,35 @@ class TestRealSystem(unittest.TestCase):
             time.sleep(config.ANALYSIS_INTERVAL)
         self.assertEqual(irem.db.getDecisions(10), [])      # the AI sent nothing
         self.assertEqual(irem.barrier.currentStatus, before)
+
+    # ---- Abrar: FR5: the command is sent to the barrier ----
+    def test_send_close_then_open(self):
+        """sendCommand CLOSE then OPEN, source AUTO | real Arduino | both True, status follows, barrier row updated,
+        2 decisions saved with Confirmed = Yes"""
+        irem = make_irem(self)
+        self.addCleanup(irem.stop)
+        if not irem.barrier.connect():
+            self.skipTest(f"Arduino not connected: {irem.barrier.lastConfirmation}")
+        self.addCleanup(irem.barrier.openBarrier)           # leave the exit open
+        for command, status in (("CLOSE", "CLOSED"), ("OPEN", "OPEN")):
+            self.assertTrue(irem.sendCommand(command, source="AUTO"), command)
+            self.assertEqual(irem.barrier.currentStatus, status)
+            saved = irem.db.query("SELECT currentStatus FROM Barrier WHERE barrierID = ?", (config.BARRIER_ID,))
+            self.assertEqual(saved[0]["currentStatus"], status)
+        decisions = irem.db.getDecisions(10)
+        self.assertEqual([(d["Decision"], d["Source"], d["Confirmed"]) for d in reversed(decisions)],
+                         [("CLOSE", "AUTO", "Yes"), ("OPEN", "AUTO", "Yes")])
+
+    def test_command_without_arduino(self):
+        """sendCommand CLOSE | Arduino on COM99 (does not exist), no Arduino needed | False, not connected,
+        decision saved with Confirmed = No, no crash"""
+        irem = make_irem(self)
+        irem.barrier = Barrier(config.BARRIER_ID, "COM99", config.BAUD_RATE)
+        self.assertFalse(irem.sendCommand("CLOSE", source="AUTO"))
+        self.assertFalse(irem.barrier.isConnected())
+        self.assertIn("Cannot open", irem.barrier.lastConfirmation)
+        saved = irem.db.getDecisions(10)
+        self.assertEqual([(d["Decision"], d["Source"], d["Confirmed"]) for d in saved], [("CLOSE", "AUTO", "No")])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
